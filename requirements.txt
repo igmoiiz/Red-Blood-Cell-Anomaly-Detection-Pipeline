@@ -1,0 +1,28 @@
+# RBC Anomaly Detection — Python dependencies
+# Python 3.11
+
+# Core data
+numpy==1.26.4
+pandas==2.2.2
+
+# ML
+scikit-learn==1.5.1
+xgboost==2.1.1
+optuna==3.6.1
+shap==0.45.1
+
+# Visualization
+matplotlib==3.9.1
+seaborn==0.13.2
+
+# API
+fastapi==0.112.0
+uvicorn[standard]==0.30.5
+pydantic==2.8.2
+python-multipart==0.0.9
+
+# Utilities
+scipy==1.13.1
+joblib==1.4.2
+tqdm==4.66.4
+python-dotenv==1.0.1
