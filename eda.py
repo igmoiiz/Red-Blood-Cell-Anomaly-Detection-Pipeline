@@ -73,13 +73,19 @@ def section(title: str) -> None:
     print(f"\n{'─'*60}\n  {title}\n{'─'*60}")
 
 
-def remove_outliers_iqr(df: pd.DataFrame, cols: list, factor: float = 1.5) -> pd.DataFrame:
-    mask = pd.Series([True] * len(df), index=df.index)
+def cap_outliers_iqr(df: pd.DataFrame, cols: list, factor: float = 1.5) -> pd.DataFrame:
+    """
+    Cap (Winsorize) outliers to IQR bounds instead of removing rows.
+    Preserves all rows including clinically extreme classes like Sickle_Cell_Anemia.
+    """
+    df = df.copy()
     for col in cols:
         Q1, Q3 = df[col].quantile(0.25), df[col].quantile(0.75)
         IQR = Q3 - Q1
-        mask &= (df[col] >= Q1 - factor * IQR) & (df[col] <= Q3 + factor * IQR)
-    return df[mask].copy()
+        lb = Q1 - factor * IQR
+        ub = Q3 + factor * IQR
+        df[col] = df[col].clip(lower=lb, upper=ub)
+    return df
 
 
 def slug(name: str) -> str:
@@ -463,16 +469,22 @@ def plot_clinical(df: pd.DataFrame) -> None:
 # OUTLIER REMOVAL
 # ─────────────────────────────────────────────
 
-def apply_outlier_removal(df: pd.DataFrame) -> pd.DataFrame:
-    section("Outlier Removal — IQR ×1.5 on morphological features")
-    n_before = len(df)
-    df_clean = remove_outliers_iqr(df, MORPHOLOGICAL_FEATURES, factor=1.5)
-    n_after  = len(df_clean)
-    removed  = n_before - n_after
-    print(f"  Before : {n_before}")
-    print(f"  After  : {n_after}")
-    print(f"  Removed: {removed} rows ({removed / n_before * 100:.2f}%)")
-    return df_clean
+def apply_outlier_cap(df: pd.DataFrame) -> pd.DataFrame:
+    section("Outlier Capping — IQR x1.5 Winsorization on morphological features")
+    df_capped = cap_outliers_iqr(df, MORPHOLOGICAL_FEATURES, factor=1.5)
+    print(f"  Rows retained    : {len(df_capped)} (all rows kept)")
+    print(f"  Strategy         : clip to [Q1 - 1.5xIQR, Q3 + 1.5xIQR] per feature")
+    print(f"  Sickle cells     : {(df_capped['disease_category'] == 'Sickle_Cell_Anemia').sum()} retained")
+    print("\n  Capped value counts per feature:")
+    for col in MORPHOLOGICAL_FEATURES:
+        Q1, Q3 = df[col].quantile(0.25), df[col].quantile(0.75)
+        IQR = Q3 - Q1
+        lb, ub = Q1 - 1.5 * IQR, Q3 + 1.5 * IQR
+        n_low  = (df[col] < lb).sum()
+        n_high = (df[col] > ub).sum()
+        if n_low > 0 or n_high > 0:
+            print(f"    {col:<25}: capped_low={n_low}  capped_high={n_high}")
+    return df_capped
 
 
 # ─────────────────────────────────────────────
@@ -510,8 +522,8 @@ def main():
     plot_raw(df)
     plot_outlier_analysis(df, folder="02_before_outlier_removal")
 
-    df_clean = apply_outlier_removal(df)
-    out_csv = "data/blood_cell_anomaly_detection_clean.csv"
+    df_clean = apply_outlier_cap(df)
+    out_csv = "data/blood_cell_anomaly_clean.csv"
     df_clean.to_csv(out_csv, index=False)
     print(f"\n  Clean CSV → {out_csv}")
 
