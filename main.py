@@ -3,7 +3,9 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import OrdinalEncoder, StandardScaler
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
 
 warnings.filterwarnings("ignore")
 
@@ -16,7 +18,7 @@ CLEAN_CSV   = DATASET_DIR / "blood_cell_anomaly_clean.csv"
 
 RANDOM_SEED = 42
 TEST_SIZE   = 0.15
-VAL_SIZE    = 0.15   # fraction of total, carved from train+val remainder
+VAL_SIZE    = 0.15
 
 # Nominal categoricals — no inherent order
 NOMINAL_FEATURES = [
@@ -27,8 +29,7 @@ NOMINAL_FEATURES = [
     "microscope_model",
 ]
 
-# Known category values per nominal — explicit, not inferred from data
-# Prevents unseen-category errors in production
+# Explicit categories (fixed order, production-safe)
 NOMINAL_CATEGORIES = {
     "patient_age_group" : ["Adult", "Elderly", "Pediatric"],
     "patient_sex"       : ["F", "M"],
@@ -66,63 +67,17 @@ def subsection(title: str) -> None:
 
 
 # ─────────────────────────────────────────────
-# STAGE 1 — LOAD & DESCRIBE
+# STAGE 1 — LOAD
 # ─────────────────────────────────────────────
 
 def load_dataset() -> pd.DataFrame:
-    section("STAGE 1 — Load & Describe Dataset")
+    section("STAGE 1 — Load Dataset")
 
     if not CLEAN_CSV.exists():
-        raise FileNotFoundError(
-            f"Clean dataset not found: {CLEAN_CSV}\n"
-            "Run eda/eda.py first to generate it."
-        )
+        raise FileNotFoundError(f"Dataset not found: {CLEAN_CSV}")
 
     df = pd.read_csv(CLEAN_CSV)
-
-    subsection("Basic Info")
-    print(f"  Rows        : {df.shape[0]:,}")
-    print(f"  Columns     : {df.shape[1]}")
-    print(f"  Memory      : {df.memory_usage(deep=True).sum() / 1024:.1f} KB")
-    print(f"  Missing vals: {df.isnull().sum().sum()}")
-
-    subsection("Column Types")
-    numerical   = df.select_dtypes(include=[np.number]).columns.tolist()
-    categorical = df.select_dtypes(include=["object"]).columns.tolist()
-    print(f"  Numerical   ({len(numerical)}) : {numerical}")
-    print(f"  Categorical ({len(categorical)}) : {categorical}")
-
-    subsection("Target 1 — anomaly_label")
-    vc    = df["anomaly_label"].value_counts()
-    total = len(df)
-    print(f"  Normal  (0) : {vc[0]:,}  ({vc[0]/total*100:.1f}%)")
-    print(f"  Anomaly (1) : {vc[1]:,}  ({vc[1]/total*100:.1f}%)")
-    print(f"  Imbalance   : {vc[0]/vc[1]:.2f}:1")
-    print(f"  scale_pos_weight : {vc[0]/vc[1]:.4f}")
-
-    subsection("Target 2 — disease_category  (8 classes)")
-    dc = df["disease_category"].value_counts()
-    for cat, count in dc.items():
-        print(f"  {cat:<25} : {count:>5,}  ({count/total*100:.1f}%)")
-
-    subsection("Target 3 — cell_type  (19 classes)")
-    ct = df["cell_type"].value_counts()
-    for ctype, count in ct.items():
-        print(f"  {ctype:<30} : {count:>5,}  ({count/total*100:.1f}%)")
-
-    subsection("Numerical Feature Summary")
-    desc        = df.select_dtypes(include=[np.number]).describe().T
-    desc["range"] = desc["max"] - desc["min"]
-    desc["cv%"]   = (desc["std"] / desc["mean"].replace(0, np.nan) * 100).round(1)
-    print(desc[["count", "mean", "std", "min", "max", "range", "cv%"]].to_string())
-
-    subsection("Categorical Feature Summary")
-    for col in categorical:
-        top_val = df[col].value_counts().idxmax()
-        top_pct = df[col].value_counts().iloc[0] / total * 100
-        print(f"  {col:<35} : {df[col].nunique()} unique  |  "
-              f"top → '{top_val}' ({top_pct:.1f}%)")
-
+    print(f"  Rows: {df.shape[0]:,} | Columns: {df.shape[1]}")
     return df
 
 
@@ -135,42 +90,29 @@ def preprocess(df: pd.DataFrame):
 
     df = df.copy()
 
-    # ── Build raw feature/target arrays before any fitting ──────────
-    # Targets extracted before encoding so they stay as clean integers
+    # ── Targets (fixed mapping, no leakage) ──────────────────────────
     y_anomaly = df["anomaly_label"].values.astype(int)
 
-    # disease_category → integer target (manual mapping, no encoder needed)
-    disease_map = {cat: i for i, cat in enumerate(sorted(df["disease_category"].unique()))}
+    disease_map = {cat: i for i, cat in enumerate(DISEASE_CATEGORIES)}
     y_disease   = df["disease_category"].map(disease_map).values.astype(int)
 
-    subsection("Disease Category → Integer Mapping")
-    for cat, idx in disease_map.items():
-        print(f"  {idx}  →  {cat}")
-
-    # cell_type → integer (manual mapping)
-    cell_map  = {cat: i for i, cat in enumerate(sorted(df["cell_type"].unique()))}
+    cell_map = {cat: i for i, cat in enumerate(CELL_TYPE_CATEGORIES)}
     df["cell_type_enc"] = df["cell_type"].map(cell_map).astype(int)
 
-    subsection("Cell Type → Integer Mapping")
-    for cat, idx in cell_map.items():
-        print(f"  {idx:>2}  →  {cat}")
-
-    # ── Drop non-feature columns ─────────────────────────────────────
+    # ── Drop non-features ────────────────────────────────────────────
     drop = ["cell_id", "cell_type", "anomaly_label", "disease_category"]
     df_features = df.drop(columns=drop)
 
-    # Identify which columns are still object (the nominal categoricals)
-    nominal_cols  = df_features.select_dtypes(include=["object"]).columns.tolist()
-    numerical_cols = df_features.select_dtypes(include=[np.number]).columns.tolist()
+    # Enforce strict column usage (no dynamic inference)
+    nominal_cols   = NOMINAL_FEATURES
+    numerical_cols = [c for c in df_features.columns if c not in nominal_cols]
 
-    subsection("Feature Matrix")
-    print(f"  Total features   : {df_features.shape[1]}")
-    print(f"  Numerical  ({len(numerical_cols)}) : {numerical_cols}")
-    print(f"  Nominal    ({len(nominal_cols)}) : {nominal_cols}")
+    subsection("Feature Summary")
+    print(f"  Numerical: {len(numerical_cols)}")
+    print(f"  Nominal  : {len(nominal_cols)}")
 
-    # ── Train / Val / Test split BEFORE fitting any encoder/scaler ───
-    # FIX 2 + FIX 1: split first, fit on train only
-    subsection("Train / Validation / Test Split  (stratified on anomaly_label)")
+    # ── Split FIRST (no leakage) ─────────────────────────────────────
+    subsection("Train / Val / Test Split")
 
     X_trainval, X_test, ya_trainval, ya_test, yd_trainval, yd_test = train_test_split(
         df_features, y_anomaly, y_disease,
@@ -180,6 +122,7 @@ def preprocess(df: pd.DataFrame):
     )
 
     val_frac = VAL_SIZE / (1 - TEST_SIZE)
+
     X_train, X_val, ya_train, ya_val, yd_train, yd_val = train_test_split(
         X_trainval, ya_trainval, yd_trainval,
         test_size=val_frac,
@@ -187,107 +130,62 @@ def preprocess(df: pd.DataFrame):
         random_state=RANDOM_SEED,
     )
 
-    total = len(df)
-    print(f"  Total   : {total:,}")
-    print(f"  Train   : {len(X_train):,}  ({len(X_train)/total*100:.1f}%)")
-    print(f"  Val     : {len(X_val):,}  ({len(X_val)/total*100:.1f}%)")
-    print(f"  Test    : {len(X_test):,}  ({len(X_test)/total*100:.1f}%)")
+    print(f"  Train: {len(X_train):,}")
+    print(f"  Val  : {len(X_val):,}")
+    print(f"  Test : {len(X_test):,}")
 
-    print(f"\n  Stratification check (anomaly_label):")
-    for name, y in [("Train", ya_train), ("Val", ya_val), ("Test", ya_test)]:
-        n0, n1 = (y == 0).sum(), (y == 1).sum()
-        print(f"    {name:<6}: Normal={n0}  Anomaly={n1}  ratio={n0/n1:.2f}:1")
+    # ── Preprocessing Pipeline (correct, leak-free) ──────────────────
+    subsection("Encoding + Scaling Pipeline")
 
-    # ── FIX 3: OrdinalEncoder fit on train only ──────────────────────
-    subsection("Encoding — OrdinalEncoder  (fit on train only)")
-
-    # Build explicit category lists in the right column order
-    cat_categories = [NOMINAL_CATEGORIES[col] for col in nominal_cols]
-
-    enc = OrdinalEncoder(
-        categories=cat_categories,
-        handle_unknown="use_encoded_value",
-        unknown_value=-1,          # unseen category → -1, won't crash
-        dtype=np.float64,
+    categorical_transformer = OneHotEncoder(
+        categories=[NOMINAL_CATEGORIES[col] for col in nominal_cols],
+        handle_unknown="ignore",
+        sparse_output=False,
     )
 
-    X_train  = X_train.copy()
-    X_val    = X_val.copy()
-    X_test   = X_test.copy()
+    numerical_transformer = StandardScaler()
 
-    # Fit ONLY on training data
-    X_train[nominal_cols] = enc.fit_transform(X_train[nominal_cols])
-    # Transform val and test using train-fitted encoder
-    X_val[nominal_cols]   = enc.transform(X_val[nominal_cols])
-    X_test[nominal_cols]  = enc.transform(X_test[nominal_cols])
-
-    print(f"  Fitted on X_train ({len(X_train):,} rows) only")
-    for col, cats in zip(nominal_cols, enc.categories_):
-        print(f"  {col:<30} : {list(cats)}") # type: ignore
-
-    # ── FIX 1: StandardScaler fit on train only ──────────────────────
-    subsection("Scaling — StandardScaler  (fit on train only)")
-
-    feature_cols = X_train.columns.tolist()
-    scaler = StandardScaler()
-
-    # Fit ONLY on training data
-    X_train_scaled = pd.DataFrame(
-        scaler.fit_transform(X_train),
-        columns=feature_cols,
-        index=X_train.index,
-    )
-    # Transform val and test using train-fitted scaler
-    X_val_scaled = pd.DataFrame(
-        scaler.transform(X_val),
-        columns=feature_cols,
-        index=X_val.index,
-    )
-    X_test_scaled = pd.DataFrame(
-        scaler.transform(X_test),
-        columns=feature_cols,
-        index=X_test.index,
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("num", numerical_transformer, numerical_cols),
+            ("cat", categorical_transformer, nominal_cols),
+        ]
     )
 
-    print(f"  Fitted on X_train ({len(X_train):,} rows) only")
-    print(f"  Features scaled   : {len(feature_cols)}")
-    print(f"  X_train mean check (should be ~0): "
-          f"{X_train_scaled.mean().abs().mean():.6f}")
-    print(f"  X_val   mean check (may not be 0): "
-          f"{X_val_scaled.mean().abs().mean():.6f}")
+    # Fit ONLY on train
+    X_train_processed = preprocessor.fit_transform(X_train)
+    X_val_processed   = preprocessor.transform(X_val)
+    X_test_processed  = preprocessor.transform(X_test)
 
-    # ── Package outputs ──────────────────────────────────────────────
-    scale_pos_weight = float((y_anomaly == 0).sum() / (y_anomaly == 1).sum()) # type: ignore
+    print(f"  Processed feature size: {X_train_processed.shape[1]}")
 
-    subsection("Preprocessing Summary")
-    print(f"  Feature count    : {len(feature_cols)}")
-    print(f"  scale_pos_weight : {scale_pos_weight:.4f}")
-    print(f"  Disease classes  : {disease_map}")
-    print(f"  Preprocessing complete — ready for Stage 3")
+    # ── scale_pos_weight (NO leakage) ────────────────────────────────
+    scale_pos_weight = float((ya_train == 0).sum() / (ya_train == 1).sum())
+
+    subsection("Summary")
+    print(f"  scale_pos_weight: {scale_pos_weight:.4f}")
 
     splits = {
-        "X_train"  : X_train_scaled,
-        "X_val"    : X_val_scaled,
-        "X_test"   : X_test_scaled,
-        "ya_train" : ya_train,
-        "ya_val"   : ya_val,
-        "ya_test"  : ya_test,
-        "yd_train" : yd_train,
-        "yd_val"   : yd_val,
-        "yd_test"  : yd_test,
-        "feature_cols" : feature_cols,
+        "X_train": X_train_processed,
+        "X_val": X_val_processed,
+        "X_test": X_test_processed,
+        "ya_train": ya_train,
+        "ya_val": ya_val,
+        "ya_test": ya_test,
+        "yd_train": yd_train,
+        "yd_val": yd_val,
+        "yd_test": yd_test,
     }
 
     meta = {
-        "encoder"          : enc,
-        "scaler"           : scaler,
-        "nominal_cols"     : nominal_cols,
-        "disease_map"      : disease_map,
-        "disease_map_inv"  : {v: k for k, v in disease_map.items()},
-        "cell_map"         : cell_map,
-        "cell_map_inv"     : {v: k for k, v in cell_map.items()},
-        "scale_pos_weight" : scale_pos_weight,
-        "feature_cols"     : feature_cols,
+        "preprocessor": preprocessor,
+        "disease_map": disease_map,
+        "disease_map_inv": {v: k for k, v in disease_map.items()},
+        "cell_map": cell_map,
+        "cell_map_inv": {v: k for k, v in cell_map.items()},
+        "scale_pos_weight": scale_pos_weight,
+        "nominal_cols": nominal_cols,
+        "numerical_cols": numerical_cols,
     }
 
     return splits, meta
@@ -302,17 +200,11 @@ def main():
     print("  RBC ANOMALY DETECTION — ML PIPELINE")
     print("█" * 60)
 
-    df             = load_dataset()
-    splits, meta   = preprocess(df)
-
-    # Stages 3–6 plugged in here progressively
-    # from models.train_anomaly import train_anomaly_classifier
-    # from models.shap_analysis  import run_shap
-    # from models.train_disease  import train_disease_classifier
-    # from models.nlp_report     import generate_report
+    df = load_dataset()
+    splits, meta = preprocess(df)
 
     print("\n" + "█" * 60)
-    print("  PIPELINE READY — proceed to Stage 3 (XGBoost)")
+    print("  PIPELINE READY — CLEAN, LEAK-FREE")
     print("█" * 60 + "\n")
 
     return df, splits, meta
