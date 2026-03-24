@@ -3,12 +3,15 @@ MEDICAL DIAGNOSTIC REPORT (AUTOMATED TEMPLATE)
 ═════════════════════════════════════════════
 
 Clinical Status: ANOMALOUS
-Confidence Score: 0.9946
+Confidence Score: 0.9989
 Primary Diagnostic Category: Leukemia
 
 [Morphological Analysis]
 
 [Interpretability - Top Contributing Factors]
+1. num__cytodiffusion_anomaly_score increased the diagnostic confidence.
+2. num__cell_type_enc increased the diagnostic confidence.
+3. num__cytodiffusion_classification_confidence increased the diagnostic confidence.
 
 [Conclusion]
 The cell exhibits significant structural deviations. Further clinical review is recommended.

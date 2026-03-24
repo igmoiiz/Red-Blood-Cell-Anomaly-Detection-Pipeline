@@ -3,11 +3,14 @@ MEDICAL DIAGNOSTIC REPORT (AUTOMATED TEMPLATE)
 ═════════════════════════════════════════════
 
 Clinical Status: NORMAL
-Confidence Score: 0.0051
+Confidence Score: 0.0012
 
 [Morphological Analysis]
 
 [Interpretability - Top Contributing Factors]
+1. num__cytodiffusion_anomaly_score decreased the diagnostic confidence.
+2. num__cell_type_enc decreased the diagnostic confidence.
+3. num__cytodiffusion_classification_confidence decreased the diagnostic confidence.
 
 [Conclusion]
 The cell morphology appears within normal biological parameters.
