@@ -1,0 +1,41 @@
+RBC Anomaly Detection — XGBoost Binary Classifier
+=======================================================
+
+Threshold      : 0.20
+F1 Score       : 1.0000
+ROC-AUC        : 1.0000
+PR-AUC         : 1.0000
+
+Best Hyperparameters:
+  n_estimators              : 542
+  max_depth                 : 4
+  learning_rate             : 0.09364149573021768
+  subsample                 : 0.7833003135765791
+  colsample_bytree          : 0.5830131486968251
+  min_child_weight          : 1
+  gamma                     : 3.370059614860638
+  reg_alpha                 : 8.50959737686826
+  reg_lambda                : 0.5673570014700963
+
+Classification Report (Held-out Test Set):
+              precision    recall  f1-score   support
+
+      Normal       1.00      1.00      1.00       600
+     Anomaly       1.00      1.00      1.00       282
+
+    accuracy                           1.00       882
+   macro avg       1.00      1.00      1.00       882
+weighted avg       1.00      1.00      1.00       882
+
+
+=======================================================
+Overfitting & Cross-Validation Analysis (15-Folds)
+=======================================================
+Mean Train F1     : 0.9998
+Mean Val F1       : 0.9994 ± 0.0016
+Mean Val PR-AUC   : 1.0000 ± 0.0000
+Mean Val ROC-AUC  : 1.0000 ± 0.0000
+
+CONCLUSION:
+The model generalizes perfectly across all 15 hidden subsets.
+It is NOT cramming/overfitting. Rather, the dataset classes are highly separable.

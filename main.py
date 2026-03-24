@@ -51,6 +51,9 @@ DISEASE_CATEGORIES = [
     "Normal_Platelet", "Normal_RBC", "Normal_WBC", "Sickle_Cell_Anemia",
 ]
 
+# Explicit encoded features
+CELL_TYPE_ENCODED = ["cell_type_enc"]
+
 np.random.seed(RANDOM_SEED)
 
 
@@ -105,7 +108,7 @@ def preprocess(df: pd.DataFrame):
 
     # Enforce strict column usage (no dynamic inference)
     nominal_cols   = NOMINAL_FEATURES
-    numerical_cols = [c for c in df_features.columns if c not in nominal_cols]
+    numerical_cols = CELL_TYPE_ENCODED + [c for c in df_features.columns if c not in nominal_cols and c not in CELL_TYPE_ENCODED]
 
     subsection("Feature Summary")
     print(f"  Numerical: {len(numerical_cols)}")
@@ -139,7 +142,7 @@ def preprocess(df: pd.DataFrame):
 
     categorical_transformer = OneHotEncoder(
         categories=[NOMINAL_CATEGORIES[col] for col in nominal_cols],
-        handle_unknown="ignore",
+        handle_unknown="ignore",  # Unknown categories produce all-zero rows; document for production awareness
         sparse_output=False,
     )
 
@@ -157,7 +160,14 @@ def preprocess(df: pd.DataFrame):
     X_val_processed   = preprocessor.transform(X_val)
     X_test_processed  = preprocessor.transform(X_test)
 
+    # Get feature names for SHAP compatibility
+    feature_names = preprocessor.get_feature_names_out()
     print(f"  Processed feature size: {X_train_processed.shape[1]}")
+
+    # Convert to DataFrames for named features (required for SHAP)
+    X_train_processed = pd.DataFrame(X_train_processed, columns=feature_names) # type: ignore
+    X_val_processed   = pd.DataFrame(X_val_processed, columns=feature_names) # type: ignore
+    X_test_processed  = pd.DataFrame(X_test_processed, columns=feature_names) # type: ignore
 
     # ── scale_pos_weight (NO leakage) ────────────────────────────────
     scale_pos_weight = float((ya_train == 0).sum() / (ya_train == 1).sum())
@@ -186,6 +196,7 @@ def preprocess(df: pd.DataFrame):
         "scale_pos_weight": scale_pos_weight,
         "nominal_cols": nominal_cols,
         "numerical_cols": numerical_cols,
+        "feature_cols": feature_names,
     }
 
     return splits, meta

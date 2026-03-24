@@ -1,0 +1,20 @@
+{
+  "best_params": {
+    "n_estimators": 542,
+    "max_depth": 4,
+    "learning_rate": 0.09364149573021768,
+    "subsample": 0.7833003135765791,
+    "colsample_bytree": 0.5830131486968251,
+    "min_child_weight": 1,
+    "gamma": 3.370059614860638,
+    "reg_alpha": 8.50959737686826,
+    "reg_lambda": 0.5673570014700963
+  },
+  "best_val_pr_auc": 1.0000000000000002,
+  "test_f1": 1.0,
+  "test_roc_auc": 1.0,
+  "test_pr_auc": 1.0,
+  "best_threshold": 0.2,
+  "scale_pos_weight": 2.1268996960486324,
+  "n_trials": 50
+}

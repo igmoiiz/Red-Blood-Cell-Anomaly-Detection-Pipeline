@@ -13,10 +13,11 @@ warnings.filterwarnings("ignore")
 # ─────────────────────────────────────────────
 # CONFIG
 # ─────────────────────────────────────────────
-PLOTS_DIR = Path(__file__).resolve().parent / "plots"
-MAIN_CSV  = "data/blood_cell_anomaly_detection.csv"
-REF_CSV   = "data/cell_type_reference.csv"
-BENCH_CSV = "data/cytodiffusion_benchmark_scores.csv"
+BASE_DIR  = Path(__file__).resolve().parent.parent
+PLOTS_DIR = BASE_DIR / "plots" / "eda"
+MAIN_CSV  = BASE_DIR / "data/blood_cell_anomaly_detection.csv"
+REF_CSV   = BASE_DIR / "data/cell_type_reference.csv"
+BENCH_CSV = BASE_DIR / "data/cytodiffusion_benchmark_scores.csv"
 
 RANDOM_SEED = 42
 DPI         = 150
@@ -66,7 +67,7 @@ def save(fig: plt.Figure, folder: str, filename: str) -> None: # type: ignore
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=DPI, bbox_inches="tight")
     plt.close(fig)
-    print(f"  [saved] plots/{folder}/{filename}")
+    print(f"  [saved] plots/eda/{folder}/{filename}")
 
 
 def section(title: str) -> None:
@@ -523,7 +524,7 @@ def main():
     plot_outlier_analysis(df, folder="02_before_outlier_removal")
 
     df_clean = apply_outlier_cap(df)
-    out_csv = "data/blood_cell_anomaly_clean.csv"
+    out_csv = BASE_DIR / "data/blood_cell_anomaly_clean.csv"
     df_clean.to_csv(out_csv, index=False)
     print(f"\n  Clean CSV → {out_csv}")
 
@@ -535,7 +536,7 @@ def main():
     print_summary(df, df_clean)
 
     print("\n" + "=" * 60)
-    print("  EDA COMPLETE — all plots in eda/plots/")
+    print("  EDA COMPLETE — all plots in plots/eda/")
     print("=" * 60 + "\n")
 
 
