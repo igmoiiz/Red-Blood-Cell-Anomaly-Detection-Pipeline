@@ -6,6 +6,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
+import joblib
 
 warnings.filterwarnings("ignore")
 
@@ -198,6 +199,11 @@ def preprocess(df: pd.DataFrame):
         "numerical_cols": numerical_cols,
         "feature_cols": feature_names,
     }
+
+    saved_dir = BASE_DIR / "models" / "saved"
+    saved_dir.mkdir(parents=True, exist_ok=True)
+    joblib.dump(meta, saved_dir / "pipeline_meta.joblib")
+    print(f"\n  [saved] models/saved/pipeline_meta.joblib")
 
     return splits, meta
 
