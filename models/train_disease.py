@@ -42,7 +42,7 @@ def build_objective(X_train, yd_train, X_val, yd_val, num_class):
             "eval_metric"      : "mlogloss",
             "num_class"        : num_class,
             "tree_method"      : "hist",
-            "device"           : "cpu",
+            "device"           : "cuda",
             "random_state"     : RANDOM_SEED,
             "verbosity"        : 0,
             
@@ -204,7 +204,7 @@ def train_disease_classifier(splits: dict, meta: dict):
         "eval_metric": "mlogloss",
         "num_class": num_class,
         "tree_method": "hist",
-        "device": "cpu",
+        "device": "cuda",
         "random_state": RANDOM_SEED,
         "verbosity": 0,
         **best_params,

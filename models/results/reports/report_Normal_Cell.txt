@@ -1,0 +1,13 @@
+Generation Method: TEMPLATE
+MEDICAL DIAGNOSTIC REPORT (AUTOMATED TEMPLATE)
+═════════════════════════════════════════════
+
+Clinical Status: NORMAL
+Confidence Score: 0.0051
+
+[Morphological Analysis]
+
+[Interpretability - Top Contributing Factors]
+
+[Conclusion]
+The cell morphology appears within normal biological parameters.

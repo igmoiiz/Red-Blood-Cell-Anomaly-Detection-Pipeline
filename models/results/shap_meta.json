@@ -1,5 +1,4 @@
 {
-    "base_value": 0.05071965977549553,
     "feature_names": [
         "num__cell_type_enc",
         "num__cell_diameter_um",
@@ -43,5 +42,16 @@
         "cat__microscope_model_Leica_DM2000",
         "cat__microscope_model_Olympus_BX51",
         "cat__microscope_model_Zeiss_Axio"
-    ]
+    ],
+    "disease_labels": [
+        "Anemia",
+        "Artefact",
+        "Infection",
+        "Leukemia",
+        "Normal_Platelet",
+        "Normal_RBC",
+        "Normal_WBC",
+        "Sickle_Cell_Anemia"
+    ],
+    "is_multiclass": true
 }

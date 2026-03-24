@@ -1,0 +1,14 @@
+Generation Method: TEMPLATE
+MEDICAL DIAGNOSTIC REPORT (AUTOMATED TEMPLATE)
+═════════════════════════════════════════════
+
+Clinical Status: ANOMALOUS
+Confidence Score: 0.9963
+Primary Diagnostic Category: Sickle_Cell_Anemia
+
+[Morphological Analysis]
+
+[Interpretability - Top Contributing Factors]
+
+[Conclusion]
+The cell exhibits significant structural deviations. Further clinical review is recommended.

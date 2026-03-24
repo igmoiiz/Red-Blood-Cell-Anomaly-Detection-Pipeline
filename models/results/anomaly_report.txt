@@ -7,15 +7,15 @@ ROC-AUC        : 1.0000
 PR-AUC         : 1.0000
 
 Best Hyperparameters:
-  n_estimators              : 542
-  max_depth                 : 4
-  learning_rate             : 0.09364149573021768
-  subsample                 : 0.7833003135765791
-  colsample_bytree          : 0.5830131486968251
-  min_child_weight          : 1
-  gamma                     : 3.370059614860638
-  reg_alpha                 : 8.50959737686826
-  reg_lambda                : 0.5673570014700963
+  n_estimators              : 364
+  max_depth                 : 9
+  learning_rate             : 0.21222299187051064
+  subsample                 : 0.9323536883204143
+  colsample_bytree          : 0.780955241071822
+  min_child_weight          : 2
+  gamma                     : 0.28207187440150466
+  reg_alpha                 : 3.343806676566348
+  reg_lambda                : 0.0010039793112901869
 
 Classification Report (Held-out Test Set):
               precision    recall  f1-score   support
@@ -31,7 +31,7 @@ weighted avg       1.00      1.00      1.00       882
 =======================================================
 Overfitting & Cross-Validation Analysis (15-Folds)
 =======================================================
-Mean Train F1     : 0.9998
+Mean Train F1     : 0.9999
 Mean Val F1       : 0.9994 ± 0.0016
 Mean Val PR-AUC   : 1.0000 ± 0.0000
 Mean Val ROC-AUC  : 1.0000 ± 0.0000

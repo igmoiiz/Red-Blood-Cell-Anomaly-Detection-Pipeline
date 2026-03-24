@@ -11,6 +11,7 @@ from main import main as run_preprocess
 from models.train_anomaly import train_anomaly_classifier
 from models.shap_analysis import run_shap_analysis
 from models.train_disease import train_disease_classifier
+from models.nlp_report import run_nlp_report # type: ignore
 
 def parse_args():
     parser = argparse.ArgumentParser(description="End-to-End RBC Anomaly Detection Pipeline")
@@ -19,6 +20,7 @@ def parse_args():
     parser.add_argument("--train-anomaly", action="store_true", help="Train XGBoost Binary Classifier (Stage 3)")
     parser.add_argument("--shap", action="store_true", help="Run SHAP Analysis (Stage 4)")
     parser.add_argument("--train-disease", action="store_true", help="Train XGBoost Multi-Class Classifier (Stage 5)")
+    parser.add_argument("--nlp", action="store_true", help="Generate NLP Reports (Stage 6)")
     parser.add_argument("--all", action="store_true", help="Run the entire pipeline")
     return parser.parse_args()
 
@@ -26,7 +28,7 @@ def main():
     args = parse_args()
     
     # If no arguments provided, display help or run all. Let's run all by default.
-    if not (args.eda or args.preprocess or args.train_anomaly or args.shap or args.train_disease or args.all):
+    if not (args.eda or args.preprocess or args.train_anomaly or args.shap or args.train_disease or args.nlp or args.all):
         print("No specific stage requested. Use --help to see options. Running entire pipeline by default...\n")
         args.all = True
         
@@ -40,7 +42,7 @@ def main():
     splits, meta = None, None
     
     # Preprocessing needs to run if requested, or if any downstream stage is requested
-    if args.all or args.preprocess or args.train_anomaly or args.shap or args.train_disease:
+    if args.all or args.preprocess or args.train_anomaly or args.shap or args.train_disease or args.nlp:
         print("\n" + "═"*60)
         print("  STARTING STAGE 2: PREPROCESSING")
         print("═"*60)
@@ -63,6 +65,13 @@ def main():
         print("  STARTING STAGE 5: TRAIN DISEASE CLASSIFIER")
         print("═"*60)
         train_disease_classifier(splits, meta) # type: ignore
+
+    if args.all or args.nlp:
+        print("\n" + "═"*60)
+        print("  STARTING STAGE 6: NLP REPORT GENERATOR")
+        print("═"*60)
+        # NLP report needs access to both models and shap values
+        run_nlp_report(splits, meta) # type: ignore
 
     print("\n✅ Pipeline execution completed successfully.\n")
 
