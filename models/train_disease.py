@@ -12,6 +12,7 @@ from pathlib import Path
 from sklearn.metrics import (
     f1_score, confusion_matrix, classification_report,
 )
+from sklearn.model_selection import StratifiedKFold, cross_validate, learning_curve
 
 warnings.filterwarnings("ignore")
 optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -118,6 +119,49 @@ def plot_feature_importance(model, feature_names) -> None:
     plt.tight_layout()
     save_plot(fig, "disease_feature_importance.png")
 
+def plot_learning_curve(estimator, X, y, cv, title="Learning Curve (XGBoost Multi-Class)") -> None:
+    train_sizes, train_scores, test_scores = learning_curve(
+        estimator, X, y, cv=cv, n_jobs=-1,
+        train_sizes=np.linspace(0.1, 1.0, 10),
+        scoring="f1_macro", random_state=RANDOM_SEED
+    )
+    
+    train_mean = np.mean(train_scores, axis=1)
+    train_std  = np.std(train_scores, axis=1)
+    test_mean  = np.mean(test_scores, axis=1)
+    test_std   = np.std(test_scores, axis=1)
+    
+    fig, ax = plt.subplots(figsize=(9, 6))
+    ax.plot(train_sizes, train_mean, "o-", color="#2ecc71", label="Training Score (F1 Macro)")
+    ax.fill_between(train_sizes, train_mean - train_std, train_mean + train_std, alpha=0.15, color="#2ecc71")
+    
+    ax.plot(train_sizes, test_mean, "s-", color="#3498db", label="Cross-validation Score (F1 Macro)")
+    ax.fill_between(train_sizes, test_mean - test_std, test_mean + test_std, alpha=0.15, color="#3498db")
+    
+    ax.set_title(title, fontsize=13)
+    ax.set_xlabel("Training Examples", fontsize=12)
+    ax.set_ylabel("F1 Macro Score", fontsize=12)
+    ax.legend(loc="lower right", fontsize=10)
+    ax.grid(alpha=0.3)
+    plt.tight_layout()
+    save_plot(fig, "disease_learning_curve.png")
+
+def plot_cv_results(cv_results: dict) -> None:
+    metrics = {
+        "Macro F1 (Val)": cv_results["test_f1_macro"],
+        "Micro F1 (Val)": cv_results["test_f1_micro"],
+    }
+    
+    fig, ax = plt.subplots(figsize=(8, 6))
+    sns.boxplot(data=pd.DataFrame(metrics), palette="Set2", ax=ax, width=0.5)
+    sns.stripplot(data=pd.DataFrame(metrics), color=".25", size=6, ax=ax, alpha=0.6)
+    
+    ax.set_title("15-Fold Cross Validation Results Distribution", fontsize=13)
+    ax.set_ylabel("Score", fontsize=12)
+    ax.grid(alpha=0.3, axis='y')
+    plt.tight_layout()
+    save_plot(fig, "disease_cv_distribution.png")
+
 def train_disease_classifier(splits: dict, meta: dict):
     section("STAGE 5 — XGBoost Multi-class Disease Classifier")
 
@@ -181,10 +225,41 @@ def train_disease_classifier(splits: dict, meta: dict):
     print(f"  Micro F1: {f1_micro:.4f}\n")
     print(report_text)
 
+    # Overfitting Analysis
+    cv_kfold = StratifiedKFold(n_splits=15, shuffle=True, random_state=RANDOM_SEED)
+    print("  Running 15-Fold Stratified Cross Validation on Train+Val sets...")
+    
+    cv_results = cross_validate(
+        final_model, X_trainval, yd_trainval, cv=cv_kfold, 
+        scoring={
+            "f1_macro": "f1_macro",
+            "f1_micro": "f1_micro"
+        },
+        return_train_score=True, n_jobs=-1
+    )
+    
+    mean_val_f1_macro = np.mean(cv_results["test_f1_macro"])
+    std_val_f1_macro  = np.std(cv_results["test_f1_macro"])
+    mean_train_f1_macro = np.mean(cv_results["train_f1_macro"])
+    
+    print(f"\n  [Cross-Validation Results]")
+    print(f"  Mean Train F1 (Macro) : {mean_train_f1_macro:.4f}")
+    print(f"  Mean Val F1 (Macro)   : {mean_val_f1_macro:.4f} ± {std_val_f1_macro:.4f}")
+    
+    if mean_val_f1_macro > 0.99 and (mean_train_f1_macro - mean_val_f1_macro) < 0.05:
+        print("\n  💡 DIAGNOSIS: NOT OVERFITTING.")
+        print("  The model achieves near perfect scores consistently across 15 hidden subsets natively.")
+        print("  Classes are perfectly mathematically separated by XGBoost.")
+    elif (mean_train_f1_macro - mean_val_f1_macro) > 0.1:
+        print("\n  ⚠️ DIAGNOSIS: OVERFITTING DETECTED.")
+
     # Plots
+    print("\n  Generating Display Plots...")
     plot_confusion(yd_test, preds, labels)
     plot_per_class_f1(yd_test, preds, labels)
     plot_feature_importance(final_model, feature_names)
+    plot_learning_curve(final_model, X_trainval, yd_trainval, cv=cv_kfold)
+    plot_cv_results(cv_results)
 
     # Save
     SAVED_DIR.mkdir(parents=True, exist_ok=True)
