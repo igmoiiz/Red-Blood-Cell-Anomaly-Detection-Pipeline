@@ -5,6 +5,7 @@ import pandas as pd
 from pathlib import Path
 import xgboost as xgb
 import joblib
+import requests
 
 # Optional LLM integration
 try:
@@ -58,6 +59,22 @@ def generate_template_report(features, shap_data, predictions):
         report += "The cell morphology appears within normal biological parameters."
         
     return report
+
+def generate_ollama_report(features, shap_data, predictions):
+    """Generates report using local Ollama API."""
+    url = "http://localhost:11434/api/generate"
+    payload = {
+        "model": "qwen2.5:7b",
+        "prompt": f"You are a professional hematopathologist. Generate a clinical paragraph describing a Red Blood Cell based on these results: Status: {'Anomaly' if predictions['is_anomalous'] else 'Normal'}, Category: {predictions.get('disease_category', 'N/A')}, Features: {json.dumps(features)}, Top Factors: {json.dumps(shap_data)}. Be concise and professional.",
+        "stream": False
+    }
+    try:
+        response = requests.post(url, json=payload, timeout=30)
+        if response.status_code == 200:
+            return response.json().get("response", "").strip()
+    except Exception:
+        return None
+    return None
 
 def generate_llm_report(model_path, features, shap_data, predictions):
     """Generates a rich clinical paragraph using a local LLM."""
@@ -158,10 +175,15 @@ def run_nlp_report(splits: dict, meta: dict):
         
         print(f"  Generating report for: {name} (Idx: {idx})...")
         
-        # Try LLM, else fallback
-        if HAS_LLAMA and os.path.exists(llm_path):
+        # Try Ollama First (Modern & Fast)
+        ollama_content = generate_ollama_report(feat_dict, s_dict, preds)
+        
+        if ollama_content:
+            content = ollama_content
+            method = "OLLAMA (qwen2.5:7b)"
+        elif HAS_LLAMA and os.path.exists(llm_path):
             content = generate_llm_report(llm_path, feat_dict, s_dict, preds)
-            method = "LLM"
+            method = "LLAMA-CPP"
         else:
             content = generate_template_report(feat_dict, s_dict, preds)
             method = "TEMPLATE"
